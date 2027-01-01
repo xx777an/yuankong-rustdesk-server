@@ -1,0 +1,284 @@
+#!/usr/bin/env bash
+# Yuankong Server - Linux admin CLI
+# Usage: yk-server <command> [args]
+# Commands: status|start|stop|restart|key|invite|qr|logs [hbbs|hbbr] [-n N]|devices|
+#           backup|backups|restore <file>|upgrade [version]|rollback|firewall|uninstall [-y] [--keep-data]
+set -Eeuo pipefail
+
+OPT_DIR="/opt/yuankong-server"
+CONF_FILE="${OPT_DIR}/config.env"
+VERSION="1.1.16"
+IMAGE="rustdesk/rustdesk-server:${VERSION}"
+
+[[ -f "$CONF_FILE" ]] || { echo "未找到 ${CONF_FILE}，请先运行 install.sh" >&2; exit 1; }
+# shellcheck disable=SC1090
+source "$CONF_FILE"
+DATA_ROOT="${DATA_ROOT:-${DATA_DIR%/*}}"
+KEY="${KEY:-$(tr -d '[:space:]' < "${DATA_DIR}/id_ed25519.pub" 2>/dev/null || true)}"
+invite="$(python3 "${OPT_DIR}/gen_invite.py" encode "$ADDRESS" "$ADDRESS" "" "$KEY" 2>/dev/null || true)"
+
+compose() {
+    local cmd=(docker compose)
+    docker compose version >/dev/null 2>&1 || cmd=(docker-compose)
+    "${cmd[@]}" -f "${OPT_DIR}/docker-compose.yml" --env-file "${OPT_DIR}/.env" "$@"
+}
+
+svc_running() {
+    if [[ "$MODE" == "docker" ]]; then
+        compose ps --status running --services 2>/dev/null | grep -q "^$1$"
+    else
+        systemctl is-active --quiet "$1"
+    fi
+}
+
+start_services() {
+    if [[ "$MODE" == "docker" ]]; then compose up -d
+    else systemctl start yuankong-hbbr.service yuankong-hbbs.service; fi
+}
+
+stop_services() {
+    if [[ "$MODE" == "docker" ]]; then compose stop
+    else systemctl stop yuankong-hbbs.service yuankong-hbbr.service; fi
+}
+
+cmd_status() {
+    echo "Yuankong Server 状态 (${MODE} 模式, v${VERSION})"
+    if [[ "$MODE" == "docker" ]]; then
+        compose ps 2>/dev/null || true
+    else
+        printf '  yuankong-hbbr: %s\n' "$(systemctl is-active yuankong-hbbr.service 2>/dev/null || true)"
+        printf '  yuankong-hbbs: %s\n' "$(systemctl is-active yuankong-hbbs.service 2>/dev/null || true)"
+    fi
+    echo "  服务器地址: ${ADDRESS}"
+    echo "  Key       : ${KEY}"
+    echo "  邀请码    : ${invite}"
+    echo "  数据目录  : ${DATA_DIR}"
+    echo "  日志目录  : ${LOG_DIR}"
+    local ports=""
+    if command -v ss >/dev/null 2>&1; then
+        ports="$(ss -lntu 2>/dev/null | awk '{print $5}' | grep -oE ':(21115|21116|21117|21118|21119)$' | tr -d ':' | sort -nu | paste -sd, -)"
+    fi
+    echo "  监听端口  : ${ports:-未检测到（需 root 或 ss 权限）}"
+    if command -v python3 >/dev/null 2>&1 && [[ -f "${DATA_DIR}/db_v2.sqlite3" ]]; then
+        local peers
+        peers="$(python3 - <<PY 2>/dev/null || true
+import sqlite3
+try:
+    con = sqlite3.connect("file:${DATA_DIR}/db_v2.sqlite3?mode=ro", uri=True)
+    print(con.execute("select count(*) from peer").fetchone()[0])
+except Exception:
+    print("")
+PY
+)"
+        [[ -n "$peers" ]] && echo "  已注册设备: ${peers}"
+    fi
+    echo "  备份数量  : $(find "${DATA_DIR}/backups" -maxdepth 1 -name 'backup-*.tar.gz' 2>/dev/null | wc -l | tr -d ' ')"
+}
+
+cmd_logs() {
+    local svc="${1:-hbbs}" lines="${2:-50}"
+    [[ "$svc" == "hbbs" || "$svc" == "hbbr" ]] || { echo "用法: yk-server logs [hbbs|hbbr] [-n N]" >&2; exit 2; }
+    if [[ "$MODE" == "docker" ]]; then
+        docker logs --tail "$lines" "yuankong-${svc}"
+    else
+        journalctl -u "yuankong-${svc}.service" -n "$lines" --no-pager
+    fi
+}
+
+cmd_backup() {
+    mkdir -p "${DATA_DIR}/backups"
+    if [[ "$MODE" == "docker" ]]; then compose stop hbbs >/dev/null 2>&1 || true
+    else systemctl stop yuankong-hbbs.service || true; fi
+    local stamp zip
+    stamp="$(date +%Y%m%d-%H%M%S)"
+    zip="${DATA_DIR}/backups/backup-${stamp}.tar.gz"
+    local files=()
+    for f in db_v2.sqlite3 db_v2.sqlite3-wal db_v2.sqlite3-shm id_ed25519 id_ed25519.pub; do
+        [[ -f "${DATA_DIR}/${f}" ]] && files+=("$f")
+    done
+    if [[ ${#files[@]} -gt 0 ]]; then
+        tar -czf "$zip" -C "$DATA_DIR" "${files[@]}"
+        echo "备份已生成: $zip"
+    else
+        echo "没有可备份的数据文件" >&2
+        zip=""
+    fi
+    start_services >/dev/null 2>&1 || true
+    if [[ -n "$zip" ]]; then
+        find "${DATA_DIR}/backups" -maxdepth 1 -name 'backup-*.tar.gz' -printf '%T@ %p\n' 2>/dev/null \
+            | sort -rn | awk 'NR>7 {sub(/^[^ ]+ /,""); print}' | while read -r old; do rm -f "$old"; done
+    fi
+}
+
+cmd_restore() {
+    local file="${1:-}"
+    [[ -n "$file" ]] || { echo "用法: yk-server restore <备份文件>" >&2; exit 2; }
+    [[ -f "$file" ]] || { echo "备份不存在: $file" >&2; exit 1; }
+    stop_services >/dev/null 2>&1 || true
+    rm -f "${DATA_DIR}"/db_v2.sqlite3 "${DATA_DIR}"/db_v2.sqlite3-wal "${DATA_DIR}"/db_v2.sqlite3-shm
+    tar -xzf "$file" -C "$DATA_DIR"
+    start_services >/dev/null 2>&1 || true
+    echo "已恢复并重启服务: $file"
+}
+
+download_binaries() {
+    local ver="$1" dir="$2"
+    local arch
+    case "$(uname -m)" in
+        x86_64|amd64) arch="amd64" ;;
+        aarch64|arm64) arch="arm64v8" ;;
+        armv7l|armv7) arch="armv7" ;;
+        i386|i686) arch="i386" ;;
+        *) echo "不支持的架构: $(uname -m)" >&2; return 1 ;;
+    esac
+    local url="https://github.com/rustdesk/rustdesk-server/releases/download/${ver}/rustdesk-server-linux-${arch}.zip"
+    local tmp; tmp="$(mktemp -d)"
+    curl -fL --retry 3 --connect-timeout 15 -o "${tmp}/server.zip" "$url" || { rm -rf "$tmp"; return 1; }
+    mkdir -p "$dir"
+    unzip -o -q "${tmp}/server.zip" -d "${tmp}" || true
+    local hbbs_f hbbr_f
+    hbbs_f="$(find "${tmp}" -type f -name hbbs | head -n1)"
+    hbbr_f="$(find "${tmp}" -type f -name hbbr | head -n1)"
+    [[ -n "$hbbs_f" && -n "$hbbr_f" ]] || { rm -rf "$tmp"; echo "压缩包缺少 hbbs/hbbr" >&2; return 1; }
+    install -m 0755 "$hbbs_f" "$dir/hbbs"
+    install -m 0755 "$hbbr_f" "$dir/hbbr"
+    rm -rf "$tmp"
+}
+
+save_previous_state() {
+    printf 'PREV_VERSION=%s\nPREV_IMAGE=%s\n' "$VERSION" "$IMAGE" > "${OPT_DIR}/previous.env"
+}
+
+cmd_upgrade() {
+    local newver="${1:-}"
+    if [[ "$MODE" == "docker" ]]; then
+        [[ -n "$newver" ]] || { echo "用法: yk-server upgrade <新版本号，如 1.1.16>" >&2; exit 2; }
+        [[ "$newver" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "版本号格式错误" >&2; exit 2; }
+        save_previous_state
+        local newimg="rustdesk/rustdesk-server:${newver}"
+        docker pull "$newimg" || { echo "拉取镜像失败" >&2; exit 1; }
+        sed -i "s|^IMAGE=.*|IMAGE=${newimg}|; s|^VERSION=.*|VERSION=${newver}|" "$CONF_FILE"
+        sed -i "s|image: rustdesk/rustdesk-server:.*|image: ${newimg}|g" "${OPT_DIR}/docker-compose.yml"
+        if compose up -d; then
+            sleep 3
+            if compose ps --status running --services | grep -q '^hbbs$'; then echo "升级完成: ${newimg}"; else echo "启动失败，回滚" >&2; cmd_rollback; fi
+        else
+            echo "升级失败，回滚" >&2; cmd_rollback
+        fi
+    else
+        local bin="${OPT_DIR}/bin" prev="${OPT_DIR}/bin.prev"
+        [[ -n "$newver" ]] || { echo "用法: yk-server upgrade <新版本号> 或 yk-server upgrade --from-dir <目录>" >&2; exit 2; }
+        stop_services >/dev/null 2>&1 || true
+        rm -rf "$prev"; cp -a "$bin" "$prev"
+        if [[ "$newver" == "--from-dir" ]]; then
+            local src="${2:-}"
+            [[ -f "${src}/hbbs" && -f "${src}/hbbr" ]] || { echo "目录需包含 hbbs/hbbr" >&2; exit 1; }
+            install -m 0755 "${src}/hbbs" "${bin}/hbbs"
+            install -m 0755 "${src}/hbbr" "${bin}/hbbr"
+        else
+            download_binaries "$newver" "$bin" || { rm -rf "$bin"; mv "$prev" "$bin"; echo "下载失败，未改动" >&2; exit 1; }
+        fi
+        start_services >/dev/null 2>&1 || true
+        sleep 3
+        if [[ "$(systemctl is-active yuankong-hbbs.service 2>/dev/null || true)" == "active" ]]; then
+            echo "升级完成（裸机二进制）"
+        else
+            echo "新版本启动失败，回滚..." >&2
+            cmd_rollback
+        fi
+    fi
+}
+
+cmd_rollback() {
+    if [[ "$MODE" == "docker" ]]; then
+        [[ -f "${OPT_DIR}/previous.env" ]] || { echo "没有可回滚的记录" >&2; exit 1; }
+        source "${OPT_DIR}/previous.env"
+        stop_services >/dev/null 2>&1 || true
+        sed -i "s|^IMAGE=.*|IMAGE=${PREV_IMAGE}|; s|^VERSION=.*|VERSION=${PREV_VERSION}|" "$CONF_FILE"
+        sed -i "s|image: rustdesk/rustdesk-server:.*|image: ${PREV_IMAGE}|g" "${OPT_DIR}/docker-compose.yml"
+        compose up -d
+        echo "已回滚到 ${PREV_IMAGE}"
+    else
+        local bin="${OPT_DIR}/bin" prev="${OPT_DIR}/bin.prev"
+        [[ -d "$prev" ]] || { echo "没有可回滚的旧版本" >&2; exit 1; }
+        stop_services >/dev/null 2>&1 || true
+        rm -rf "${OPT_DIR}/bin.bad"; mv "$bin" "${OPT_DIR}/bin.bad"
+        mv "$prev" "$bin"
+        start_services >/dev/null 2>&1 || true
+        echo "已回滚到旧版本二进制"
+    fi
+}
+
+cmd_firewall() {
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi 'active'; then
+        ufw allow 21115:21119/tcp; ufw allow 21116/udp
+    elif command -v firewall-cmd >/dev/null 2>&1 && firewall-cmd --state >/dev/null 2>&1; then
+        firewall-cmd --permanent --add-port=21115-21119/tcp
+        firewall-cmd --permanent --add-port=21116/udp
+        firewall-cmd --reload
+    else
+        echo "未检测到已启用的 ufw/firewalld；请检查云安全组：TCP 21115-21119, UDP 21116"
+    fi
+}
+
+cmd_uninstall() {
+    local keep=0
+    for a in "$@"; do [[ "$a" == "--keep-data" ]] && keep=1; done
+    if [[ "$MODE" == "docker" ]]; then
+        compose down --remove-orphans >/dev/null 2>&1 || true
+    else
+        systemctl disable --now yuankong-hbbs.service yuankong-hbbr.service >/dev/null 2>&1 || true
+        rm -f /etc/systemd/system/yuankong-hbbs.service /etc/systemd/system/yuankong-hbbr.service
+        systemctl daemon-reload
+    fi
+    rm -f /usr/local/bin/yk-server
+    rm -rf "$OPT_DIR"
+    if [[ $keep -eq 0 ]]; then
+        rm -rf "$DATA_ROOT"
+    fi
+    echo "已卸载（$( [[ $keep -eq 1 ]] && echo '数据保留' || echo '数据已删除' )）"
+}
+
+cmd_devices() {
+    [[ -f "${DATA_DIR}/db_v2.sqlite3" ]] || { echo "数据库不存在" >&2; exit 1; }
+    python3 - "${DATA_DIR}/db_v2.sqlite3" <<'PY'
+import sqlite3, sys
+con = sqlite3.connect(f"file:{sys.argv[1]}?mode=ro", uri=True)
+rows = con.execute("select id, datetime(created_at), substr(info,1,120) from peer order by created_at desc limit 50")
+print(f"{'ID':<14} {'CREATED':<20} INFO")
+for r in rows:
+    print(f"{r[0]:<14} {str(r[1]):<20} {r[2]}")
+PY
+}
+
+cmd_qr() {
+    if command -v qrencode >/dev/null 2>&1; then
+        qrencode -t ANSIUTF8 "$invite"
+    else
+        echo "未安装 qrencode（apt install qrencode）" >&2; exit 1
+    fi
+}
+
+COMMAND="${1:-status}"
+shift || true
+case "$COMMAND" in
+    status) cmd_status ;;
+    start) start_services; cmd_status ;;
+    stop) stop_services; echo "服务已停止" ;;
+    restart) stop_services; start_services; sleep 2; cmd_status ;;
+    key) echo "$KEY" ;;
+    invite) echo "$invite" ;;
+    qr) cmd_qr ;;
+    logs) svc="${1:-hbbs}"; lines=50; shift || true
+          while [[ $# -gt 0 ]]; do case "$1" in -n) lines="${2:-50}"; shift 2 ;; *) shift ;; esac; done
+          cmd_logs "$svc" "$lines" ;;
+    devices) cmd_devices ;;
+    backup) cmd_backup ;;
+    backups) ls -lh "${DATA_DIR}/backups" 2>/dev/null || echo "暂无备份" ;;
+    restore) cmd_restore "${1:-}" ;;
+    upgrade) cmd_upgrade "$@" ;;
+    rollback) cmd_rollback ;;
+    firewall) cmd_firewall ;;
+    uninstall) cmd_uninstall "$@" ;;
+    *) echo "未知命令: $COMMAND" >&2; exit 2 ;;
+esac

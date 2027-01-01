@@ -1,0 +1,13 @@
+远控 / Yuankong Server 源码获取说明
+
+客户端源码（AGPL-3.0-only）：
+https://github.com/xx777an/yuankong-rustdesk
+
+服务端部署脚本源码：
+https://github.com/xx777an/yuankong-rustdesk-server
+
+服务端 hbbs/hbbr 二进制来源（RustDesk Server 1.1.16，下载未修改的官方发布包）：
+https://github.com/rustdesk/rustdesk-server/tree/1.1.16
+https://github.com/rustdesk/rustdesk-server/releases/tag/1.1.16
+
+许可证：GNU Affero General Public License v3.0（见 LICENSE）。
