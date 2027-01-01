@@ -35,6 +35,60 @@ function Set-AppParameters([string]$svcName, [string]$value) {
     Set-ItemProperty -Path $p -Name AppParameters -Value $value -Type String -ErrorAction Stop
 }
 
+function Get-AppApplication([string]$svcName, [string]$default) {
+    $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
+    try {
+        $v = (Get-ItemProperty -Path $p -Name Application -ErrorAction Stop).Application
+        if ($null -eq $v -or [string]::IsNullOrWhiteSpace([string]$v)) { return $default }
+        return [string]$v
+    } catch { return $default }
+}
+
+function Set-AppApplication([string]$svcName, [string]$value) {
+    $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
+    Set-ItemProperty -Path $p -Name Application -Value $value -Type String -ErrorAction Stop
+}
+
+function Get-AppDirectory([string]$svcName) {
+    $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
+    try {
+        $v = (Get-ItemProperty -Path $p -Name AppDirectory -ErrorAction Stop).AppDirectory
+        if ($null -eq $v) { return '' }
+        return [string]$v
+    } catch { return '' }
+}
+
+function Set-AppDirectory([string]$svcName, [string]$value) {
+    $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
+    Set-ItemProperty -Path $p -Name AppDirectory -Value $value -Type String -ErrorAction Stop
+}
+
+function Get-AppEnvironmentRaw([string]$svcName) {
+    $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
+    $out = @()
+    try {
+        $v = (Get-ItemProperty -Path $p -Name AppEnvironmentExtra -ErrorAction Stop).AppEnvironmentExtra
+        foreach ($line in @($v)) {
+            if ($null -ne $line -and -not [string]::IsNullOrWhiteSpace([string]$line)) { $out += [string]$line }
+        }
+    } catch {}
+    return $out
+}
+
+function Get-AppEnvironmentExtra([string]$svcName) {
+    return ((Get-AppEnvironmentRaw $svcName) -join "`n")
+}
+
+function Set-AppEnvironmentExtra([string]$svcName, [string[]]$lines) {
+    $p = "HKLM:\SYSTEM\CurrentControlSet\Services\$svcName\Parameters"
+    $clean = @($lines | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
+    if ($clean.Count -eq 0) {
+        Remove-ItemProperty -Path $p -Name AppEnvironmentExtra -ErrorAction SilentlyContinue
+    } else {
+        Set-ItemProperty -Path $p -Name AppEnvironmentExtra -Value ([string[]]$clean) -Type MultiString -ErrorAction Stop
+    }
+}
+
 function Get-Procs([string]$procName) {
     $short = $procName -replace '\.exe$', ''
     return @(Get-Process -Name $short -ErrorAction SilentlyContinue)
@@ -88,7 +142,9 @@ function Get-ServiceStatus([string]$key, $listeners) {
         started_at = $startedAt
         ports = $ports
         args = (Get-AppParameters $cfg.Service)
-        exe = $cfg.Exe
+        exe = (Get-AppApplication $cfg.Service $cfg.Exe)
+        dir = (Get-AppDirectory $cfg.Service)
+        env = (Get-AppEnvironmentExtra $cfg.Service)
         log = $cfg.Log
     }
 }
@@ -139,11 +195,48 @@ function Get-Overview {
     }
 }
 
-function Test-Args([string]$s) {
+function Test-Args([string]$s, [switch]$Advanced) {
     if ([string]::IsNullOrWhiteSpace($s)) { return '不能为空' }
+    if ($s.Contains([char]0) -or $s -match '[\r\n]') { return '不能包含换行或控制字符' }
+    if ($Advanced) {
+        if ($s.Length -gt 2000) { return '太长（最多 2000 个字符）' }
+        return ''
+    }
     if ($s.Length -gt 300) { return '太长（最多 300 个字符）' }
     if ($s -notmatch '^[A-Za-z0-9 .,:/_=@+-]+$') { return '含不支持的字符（只允许字母、数字、空格和 . , : / _ = @ + -）' }
     if ($s -notmatch '(^|\s)-k\s+_(\s|$)') { return '必须保留 -k _（用于签发客户端公钥，去掉会导致端到端加密警告）' }
+    return ''
+}
+
+function Test-EnvLines([string]$text) {
+    $clean = @()
+    if ($null -ne $text) {
+        foreach ($raw in ($text -split "`r?`n")) {
+            $line = $raw.Trim()
+            if (-not $line) { continue }
+            if ($line.Length -gt 1000) { return @{ ok = $false; error = '单行环境变量太长（最多 1000 个字符）' } }
+            $i = $line.IndexOf('=')
+            if ($i -le 0) { return @{ ok = $false; error = ('环境变量格式应为 KEY=VALUE：{0}' -f $line) } }
+            $name = $line.Substring(0, $i).Trim()
+            $val = $line.Substring($i + 1)
+            if ($name -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { return @{ ok = $false; error = ('环境变量名不合法：{0}（只能用字母、数字、下划线，且不能以数字开头）' -f $name) } }
+            if ($val.Contains([char]0) -or $val -match '[\r\n]') { return @{ ok = $false; error = ('环境变量 {0} 的值包含非法字符' -f $name) } }
+            $clean += ($name + '=' + $val)
+        }
+    }
+    if ($clean.Count -gt 50) { return @{ ok = $false; error = '环境变量太多（最多 50 条）' } }
+    return @{ ok = $true; lines = $clean }
+}
+
+function Test-ServicePath([string]$value, [bool]$IsDir) {
+    if ([string]::IsNullOrWhiteSpace($value)) { return '不能为空' }
+    if ($value.Length -gt 260) { return '路径太长（最多 260 个字符）' }
+    if ($value.Contains([char]0) -or $value -match '[\r\n"]') { return '路径不能包含换行或双引号' }
+    if ($IsDir) {
+        if (-not (Test-Path -LiteralPath $value -PathType Container)) { return '目录不存在' }
+    } else {
+        if (-not (Test-Path -LiteralPath $value -PathType Leaf)) { return '文件不存在' }
+    }
     return ''
 }
 
@@ -255,27 +348,80 @@ try {
                 $body = Read-JsonBody $ctx.Request
                 $hbbsArgs = [string]$body.hbbs_args
                 $hbbrArgs = [string]$body.hbbr_args
+                $advanced = $false
+                if ($body.PSObject.Properties.Name -contains 'advanced') { $advanced = [bool]$body.advanced }
                 $errors = @()
-                $e1 = Test-Args $hbbsArgs
-                if ($e1) { $errors += ("ID 服务器：" + $e1) }
-                $e2 = Test-Args $hbbrArgs
-                if ($e2) { $errors += ("中继服务器：" + $e2) }
+                $e1 = if ($advanced) { Test-Args $hbbsArgs -Advanced } else { Test-Args $hbbsArgs }
+                if ($e1) { $errors += ("ID 服务器 (hbbs)：" + $e1) }
+                $e2 = if ($advanced) { Test-Args $hbbrArgs -Advanced } else { Test-Args $hbbrArgs }
+                if ($e2) { $errors += ("中继服务器 (hbbr)：" + $e2) }
+                $envUpdates = @{}
+                $exeUpdates = @{}
+                $dirUpdates = @{}
+                if ($advanced) {
+                    foreach ($k in @('hbbs', 'hbbr')) {
+                        $label = if ($k -eq 'hbbs') { 'ID 服务器 (hbbs)' } else { '中继服务器 (hbbr)' }
+                        $prop = $body.PSObject.Properties[($k + '_env')]
+                        if ($prop) {
+                            $er = Test-EnvLines ([string]$prop.Value)
+                            if (-not $er.ok) { $errors += ("{0}环境变量：" -f $label) + $er.error } else { $envUpdates[$k] = @($er.lines) }
+                        }
+                        $prop = $body.PSObject.Properties[($k + '_exe')]
+                        if ($prop) {
+                            $path = ([string]$prop.Value).Trim()
+                            $pe = Test-ServicePath $path $false
+                            if ($pe) { $errors += ("{0}程序路径：" -f $label) + $pe } else { $exeUpdates[$k] = $path }
+                        }
+                        $prop = $body.PSObject.Properties[($k + '_dir')]
+                        if ($prop) {
+                            $path = ([string]$prop.Value).Trim()
+                            $pe = Test-ServicePath $path $true
+                            if ($pe) { $errors += ("{0}工作目录：" -f $label) + $pe } else { $dirUpdates[$k] = $path }
+                        }
+                    }
+                }
                 if ($errors.Count -gt 0) {
                     Send-Json $ctx 400 @{ ok = $false; errors = $errors; error = ($errors -join '; ') }
                 } else {
                     $changed = @()
+                    $warnings = @()
                     if ((Get-AppParameters $Script:Services.hbbs.Service) -ne $hbbsArgs) { Set-AppParameters $Script:Services.hbbs.Service $hbbsArgs; $changed += 'hbbs' }
                     if ((Get-AppParameters $Script:Services.hbbr.Service) -ne $hbbrArgs) { Set-AppParameters $Script:Services.hbbr.Service $hbbrArgs; $changed += 'hbbr' }
+                    if ($advanced) {
+                        foreach ($k in $envUpdates.Keys) {
+                            $newLines = @($envUpdates[$k])
+                            $curLines = @(Get-AppEnvironmentRaw $Script:Services[$k].Service)
+                            if (($curLines -join "`n") -ne ($newLines -join "`n")) {
+                                Set-AppEnvironmentExtra $Script:Services[$k].Service $newLines
+                                $changed += ($k + '_env')
+                            }
+                        }
+                        foreach ($k in $exeUpdates.Keys) {
+                            $newExe = [string]$exeUpdates[$k]
+                            $curExe = Get-AppApplication $Script:Services[$k].Service $Script:Services[$k].Exe
+                            if ($curExe -ne $newExe) { Set-AppApplication $Script:Services[$k].Service $newExe; $changed += ($k + '_exe') }
+                        }
+                        foreach ($k in $dirUpdates.Keys) {
+                            $newDir = [string]$dirUpdates[$k]
+                            $curDir = Get-AppDirectory $Script:Services[$k].Service
+                            if ($curDir -ne $newDir) { Set-AppDirectory $Script:Services[$k].Service $newDir; $changed += ($k + '_dir') }
+                        }
+                        if ($hbbsArgs -notmatch '(^|\s)-k\s+_(\s|$)') { $warnings += 'ID 服务器 (hbbs) 启动参数没有 -k _，端到端加密签名校验会失效。' }
+                        if ($hbbrArgs -notmatch '(^|\s)-k\s+_(\s|$)') { $warnings += '中继服务器 (hbbr) 启动参数没有 -k _，中继转发可能无法通过客户端校验。' }
+                        $curHbbsEnv = Get-AppEnvironmentExtra $Script:Services.hbbs.Service
+                        if ($curHbbsEnv -notmatch '(?m)^DB_URL=') { $warnings += 'ID 服务器 (hbbs) 环境变量中没有 DB_URL，重启后数据库位置可能变化。' }
+                    }
                     $restart = $false
                     if ($body.PSObject.Properties.Name -contains 'restart') { $restart = [bool]$body.restart }
                     $actionErrors = @()
                     if ($restart) {
                         foreach ($k in @('hbbs', 'hbbr')) {
                             $res = Invoke-ServiceAction $k 'restart'
-                            if (-not $res.ok) { $actionErrors += ("{0} restart: {1}" -f $k, $res.error) }
+                            $label = if ($k -eq 'hbbs') { 'ID 服务器 (hbbs)' } else { '中继服务器 (hbbr)' }
+                            if (-not $res.ok) { $actionErrors += ("{0} 重启失败：{1}" -f $label, $res.error) }
                         }
                     }
-                    Send-Json $ctx 200 @{ ok = ($actionErrors.Count -eq 0); changed = $changed; restart_requested = $restart; errors = $actionErrors; error = ($actionErrors -join '; ') }
+                    Send-Json $ctx 200 @{ ok = ($actionErrors.Count -eq 0); changed = $changed; warnings = $warnings; restart_requested = $restart; errors = $actionErrors; error = ($actionErrors -join '; ') }
                 }
             } elseif ($path -eq '/api/service' -and $method -eq 'POST') {
                 $body = Read-JsonBody $ctx.Request

@@ -2,7 +2,7 @@
 
 轻量本机管理页，用来查看/修改 `hbbs`、`hbbr` 的 NSSM 启动参数、查看状态与日志、启动/停止/重启服务。
 不依赖 Node/Python/数据库，只用 Windows 自带的 PowerShell `HttpListener`。
-页面统一用「ID 服务器」指 `hbbs`、「中继服务器」指 `hbbr`，避免新用户面对 hbbs/hbbr 缩写摸不着头脑；API 字段名仍沿用 `hbbs`/`hbbr`，内部服务名不变。
+页面统一写作「ID 服务器 (hbbs)」和「中继服务器 (hbbr)」，既让新用户看得懂，也保留原缩写方便对照；API 字段名仍沿用 `hbbs`/`hbbr`，内部服务名不变。
 
 ## 组成
 
@@ -15,11 +15,16 @@
 | 路径 | 方法 | 说明 |
 | --- | --- | --- |
 | `/api/ping` | GET | 存活探测 |
-| `/api/status` | GET | hbbs/hbbr 状态、PID、监听端口、启动参数、Key/邀请码、日志尾部 |
-| `/api/save` | POST | JSON `{"hbbs_args":"...","hbbr_args":"...","restart":true}` 保存启动参数，可选重启；强制校验两边都保留 `-k _` |
+| `/api/status` | GET | hbbs/hbbr 状态、PID、监听端口、启动参数、程序路径、工作目录、环境变量、Key/邀请码、日志尾部 |
+| `/api/save` | POST | 普通模式：`{"hbbs_args":"...","hbbr_args":"...","restart":true}`；高级模式加 `advanced:true`，可提交 `hbbs_env` / `hbbr_env`（每行 `KEY=VALUE`）、`hbbs_exe` / `hbbr_exe`（程序路径）、`hbbs_dir` / `hbbr_dir`（工作目录）；可选重启对应服务 |
 | `/api/service` | POST | JSON `{"service":"hbbs","action":"restart"}`，action=`start/stop/restart` |
 
-参数白名单只允许字母数字和 `.,:/_=@+-` 与空格，最长 300 字符；不允许删掉 `-k _`，否则 hbbs 无法签名对端公钥、E2EE 会失效。
+## 普通模式与高级模式
+
+- 普通模式：启动参数只允许字母数字和 `.,:/_=@+-` 与空格，最长 300 字符，并强制两边都保留 `-k _`，否则 hbbs 无法签名对端公钥、E2EE 会失效。
+- 高级模式（页面「高级设置」）：面向熟悉 hbbs/hbbr 的用户，启动参数放宽到最长 2000 字符、放开字符集限制，允许使用 hbbs/hbbr 的全部官方启动选项；允许直接编辑 NSSM 环境变量（`AppEnvironmentExtra`，修改需重启生效）、程序路径（`Application`）和工作目录（`AppDirectory`，要求路径实际存在）；允许去掉 `-k _` 但会在响应里返回警告，若 hbbs 环境变量缺少 `DB_URL` 也会警告。
+- 后台写入的是 NSSM 服务注册表 `HKLM:\SYSTEM\CurrentControlSet\Services\<服务名>\Parameters` 下的 `AppParameters` / `AppEnvironmentExtra` / `Application` / `AppDirectory`，无需重新注册服务；修改后重启对应服务生效。
+- 完整启动选项可运行 `hbbs.exe --help` / `hbbr.exe --help` 查看（当前 1.1.17 版本 hbbs 有 `-b/-c/-k/--mask/-p/-r/-R/-M/-s/-u`，hbbr 有 `-b/-k/-p`）。
 
 ## 部署步骤（Windows Server）
 

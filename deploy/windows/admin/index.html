@@ -50,6 +50,14 @@ textarea{resize:vertical;min-height:62px}
 .check{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--text);cursor:pointer}
 .note{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.6}
 .note strong{color:var(--warn);font-weight:600}
+details.card summary{cursor:pointer;font-size:15px;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px}
+details.card summary::-webkit-details-marker{display:none}
+details.card summary::after{content:"展开";font-size:12px;color:var(--accent);font-weight:400}
+details.card[open] summary::after{content:"收起"}
+details.card[open] summary{margin-bottom:12px}
+.adv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.adv-col h3{margin:0 0 10px;font-size:14px;font-weight:600}
+textarea.mono{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:12px;line-height:1.5}
 .copy-row{display:flex;gap:8px;align-items:flex-start}
 .copy-row .val{flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:#fafafa;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.5;max-height:120px;overflow:auto}
 .copy-row button{flex:none}
@@ -58,14 +66,14 @@ textarea{resize:vertical;min-height:62px}
 pre.log{margin:0;background:#0f172a;color:#d7e3f4;border-radius:8px;padding:10px;height:240px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;line-height:1.5;white-space:pre-wrap;word-break:break-all}
 .card-title{font-size:15px;font-weight:600;margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:10px}
 footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);font-size:12px}
-@media(max-width:820px){.grid,.logs{grid-template-columns:1fr}header{padding:14px 16px}main{padding:14px 12px 30px}.card{padding:14px}}
+@media(max-width:820px){.grid,.logs,.adv-grid{grid-template-columns:1fr}header{padding:14px 16px}main{padding:14px 12px 30px}.card{padding:14px}}
 </style>
 </head>
 <body>
 <header>
   <div>
     <h1>远控服务端管理台</h1>
-    <div class="sub">47.101.5.51 · 远控服务端 · ID 服务器 / 中继服务器</div>
+    <div class="sub">47.101.5.51 · 远控服务端 · ID 服务器 (hbbs) / 中继服务器 (hbbr)</div>
   </div>
   <div class="right">
     <span id="updated">—</span>
@@ -79,7 +87,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     <div class="card" id="card-hbbs">
       <div class="card-head">
         <div>
-          <div class="svc-name">ID 服务器</div>
+          <div class="svc-name">ID 服务器 (hbbs)</div>
           <div class="svc-sub">负责设备 ID 注册、在线状态与连接配对</div>
         </div>
         <span class="state other" id="hbbs-state">读取中</span>
@@ -100,7 +108,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     <div class="card" id="card-hbbr">
       <div class="card-head">
         <div>
-          <div class="svc-name">中继服务器</div>
+          <div class="svc-name">中继服务器 (hbbr)</div>
           <div class="svc-sub">直连失败时转发远程画面、键鼠与文件数据</div>
         </div>
         <span class="state other" id="hbbr-state">读取中</span>
@@ -122,11 +130,11 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
   <div class="card">
     <h2 class="card-title">启动参数</h2>
     <div class="field">
-      <label for="hbbs-args">ID 服务器参数</label>
+      <label for="hbbs-args">ID 服务器 (hbbs) 参数</label>
       <input type="text" id="hbbs-args" class="mono" spellcheck="false" autocomplete="off" placeholder="-r 47.101.5.51 -k _">
     </div>
     <div class="field">
-      <label for="hbbr-args">中继服务器参数</label>
+      <label for="hbbr-args">中继服务器 (hbbr) 参数</label>
       <input type="text" id="hbbr-args" class="mono" spellcheck="false" autocomplete="off" placeholder="-k _">
     </div>
     <div class="form-foot">
@@ -134,9 +142,64 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <button type="button" class="primary" id="save-btn">保存配置</button>
     </div>
     <div class="note">
-      参数会写入服务的启动配置，重启后生效，一般不需要修改。必须保留 <strong>-k _</strong>：让 ID 服务器读取私钥并签发客户端公钥，否则连接会出现端到端加密警告。重启会短暂断开正在进行的连接。
+      参数会写入服务的启动配置，重启后生效，一般不需要修改。必须保留 <strong>-k _</strong>：让 ID 服务器读取私钥并签发客户端公钥，否则连接会出现端到端加密警告。重启会短暂断开正在进行的连接。需要更多选项（环境变量、程序路径、全部启动参数）可展开下方「高级设置」。
     </div>
   </div>
+
+  <details class="card" id="advanced-card">
+    <summary>高级设置（高级用户：全部启动参数 / 环境变量 / 程序路径）</summary>
+    <div class="adv-grid">
+      <div class="adv-col">
+        <h3>ID 服务器 (hbbs)</h3>
+        <div class="field">
+          <label for="hbbs-adv-args">完整启动参数</label>
+          <textarea id="hbbs-adv-args" class="mono" rows="2" spellcheck="false" autocomplete="off" placeholder="-r 47.101.5.51 -k _"></textarea>
+        </div>
+        <div class="field">
+          <label for="hbbs-env">环境变量（每行 KEY=VALUE）</label>
+          <textarea id="hbbs-env" class="mono" rows="2" spellcheck="false" autocomplete="off" placeholder="DB_URL=C:\ProgramData\YuankongServer\data\db_v2.sqlite3"></textarea>
+        </div>
+        <div class="field">
+          <label for="hbbs-exe">程序路径</label>
+          <input type="text" id="hbbs-exe" class="mono" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="hbbs-dir">工作目录</label>
+          <input type="text" id="hbbs-dir" class="mono" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+      <div class="adv-col">
+        <h3>中继服务器 (hbbr)</h3>
+        <div class="field">
+          <label for="hbbr-adv-args">完整启动参数</label>
+          <textarea id="hbbr-adv-args" class="mono" rows="2" spellcheck="false" autocomplete="off" placeholder="-k _"></textarea>
+        </div>
+        <div class="field">
+          <label for="hbbr-env">环境变量（每行 KEY=VALUE）</label>
+          <textarea id="hbbr-env" class="mono" rows="2" spellcheck="false" autocomplete="off"></textarea>
+        </div>
+        <div class="field">
+          <label for="hbbr-exe">程序路径</label>
+          <input type="text" id="hbbr-exe" class="mono" spellcheck="false" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="hbbr-dir">工作目录</label>
+          <input type="text" id="hbbr-dir" class="mono" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+    </div>
+    <div class="form-foot">
+      <label class="check"><input type="checkbox" id="adv-restart" checked>保存后重启对应服务</label>
+      <button type="button" class="primary" id="adv-save-btn">保存高级设置</button>
+    </div>
+    <div class="note">
+      高级模式放开启动参数的长度（最多 2000 字）和字符集限制，可直接使用官方全部启动选项：
+      <span class="mono">hbbs</span> 支持 <span class="mono">-r</span> 中继地址、<span class="mono">-k</span> 密钥、<span class="mono">-b</span> 绑定 IP、<span class="mono">-p</span> 端口、<span class="mono">-c</span> 配置文件、<span class="mono">-M</span> UDP 接收缓冲、<span class="mono">--mask</span> / <span class="mono">-R</span> / <span class="mono">-s</span> / <span class="mono">-u</span>；
+      <span class="mono">hbbr</span> 支持 <span class="mono">-k</span> 密钥、<span class="mono">-b</span> 绑定 IP、<span class="mono">-p</span> 端口。
+      环境变量写入 NSSM 的 AppEnvironmentExtra，每行一条 KEY=VALUE；hbbs 的 <span class="mono">DB_URL</span> 通常必须保留。<br>
+      <strong>注意：</strong>去掉 -k _ 会导致端到端加密签名失效；修改参数、环境变量、程序路径或工作目录后需重启服务才生效；填错会导致服务启动失败。
+    </div>
+  </details>
 
   <div class="card">
     <h2 class="card-title">客户端接入</h2>
@@ -161,8 +224,8 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <label class="check"><input type="checkbox" id="auto-refresh" checked>每 8 秒自动刷新</label>
     </h2>
     <div class="logs">
-      <div class="log-col"><h3>ID 服务器日志</h3><pre class="log" id="log-hbbs">—</pre></div>
-      <div class="log-col"><h3>中继服务器日志</h3><pre class="log" id="log-hbbr">—</pre></div>
+      <div class="log-col"><h3>ID 服务器 (hbbs) 日志</h3><pre class="log" id="log-hbbs">—</pre></div>
+      <div class="log-col"><h3>中继服务器 (hbbr) 日志</h3><pre class="log" id="log-hbbr">—</pre></div>
     </div>
   </div>
 </main>
@@ -172,10 +235,18 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
 (function(){
   const $ = id => document.getElementById(id);
   const actionLabel = {start:'启动', stop:'停止', restart:'重启'};
-  const svcNames = {hbbs:'ID 服务器', hbbr:'中继服务器'};
+  const svcNames = {hbbs:'ID 服务器 (hbbs)', hbbr:'中继服务器 (hbbr)'};
+  const changeNames = {
+    hbbs:'ID 服务器 (hbbs) 启动参数', hbbr:'中继服务器 (hbbr) 启动参数',
+    hbbs_env:'ID 服务器 (hbbs) 环境变量', hbbr_env:'中继服务器 (hbbr) 环境变量',
+    hbbs_exe:'ID 服务器 (hbbs) 程序路径', hbbr_exe:'中继服务器 (hbbr) 程序路径',
+    hbbs_dir:'ID 服务器 (hbbs) 工作目录', hbbr_dir:'中继服务器 (hbbr) 工作目录'
+  };
   let state = null;
   let argsLoaded = false;
   let argsDirty = false;
+  let advLoaded = false;
+  let advDirty = false;
   let busy = false;
 
   function setBanner(msg, ok){
@@ -219,11 +290,24 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     state = s;
     renderService('hbbs', s.hbbs || {});
     renderService('hbbr', s.hbbr || {});
-    const inputs = [['hbbs-args', s.hbbs && s.hbbs.args || ''], ['hbbr-args', s.hbbr && s.hbbr.args || '']];
+    const inputs = [
+      ['hbbs-args', s.hbbs && s.hbbs.args || ''], ['hbbr-args', s.hbbr && s.hbbr.args || ''],
+      ['hbbs-adv-args', s.hbbs && s.hbbs.args || ''], ['hbbr-adv-args', s.hbbr && s.hbbr.args || '']
+    ];
     if(!argsLoaded || !argsDirty){
       inputs.forEach(([id,val]) => { if($(id).value !== val) $(id).value = val; });
       argsLoaded = true;
       argsDirty = false;
+    }
+    if(!advLoaded || !advDirty){
+      const advFields = [
+        ['hbbs-env', s.hbbs && s.hbbs.env || ''], ['hbbr-env', s.hbbr && s.hbbr.env || ''],
+        ['hbbs-exe', s.hbbs && s.hbbs.exe || ''], ['hbbr-exe', s.hbbr && s.hbbr.exe || ''],
+        ['hbbs-dir', s.hbbs && s.hbbs.dir || ''], ['hbbr-dir', s.hbbr && s.hbbr.dir || '']
+      ];
+      advFields.forEach(([id,val]) => { if($(id).value !== val) $(id).value = val; });
+      advLoaded = true;
+      advDirty = false;
     }
     $('host-val').textContent = s.host || '—';
     $('key-val').textContent = s.key || '—';
@@ -259,8 +343,9 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     }
   }
   $('refresh-btn').addEventListener('click', () => { refreshStatus(false); });
-  $('hbbs-args').addEventListener('input', () => { argsDirty = true; });
-  $('hbbr-args').addEventListener('input', () => { argsDirty = true; });
+  ['hbbs-args','hbbr-args'].forEach(id => $(id).addEventListener('input', () => { argsDirty = true; }));
+  ['hbbs-adv-args','hbbr-adv-args'].forEach(id => $(id).addEventListener('input', () => { argsDirty = true; advDirty = true; }));
+  ['hbbs-env','hbbr-env','hbbs-exe','hbbr-exe','hbbs-dir','hbbr-dir'].forEach(id => $(id).addEventListener('input', () => { advDirty = true; }));
 
   document.querySelectorAll('button[data-svc]').forEach(btn => {
     btn.addEventListener('click', async () => {
@@ -289,12 +374,13 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     if(!hbbs || !hbbr){ setBanner('启动参数不能为空。', false); return; }
     busy = true;
     $('save-btn').disabled = true;
+    $('adv-save-btn').disabled = true;
     setBanner(restart ? '正在保存并重启服务 ...' : '正在保存 ...', true);
     try {
       const r = await api('/api/save', {hbbs_args: hbbs, hbbr_args: hbbr, restart: restart});
       if(r.ok){
         argsDirty = false;
-        const changed = (r.changed && r.changed.length) ? ('已保存：' + r.changed.map(k => svcNames[k] || k).join('、') + ' 参数') : '配置无变化';
+        const changed = (r.changed && r.changed.length) ? ('已保存：' + r.changed.map(k => changeNames[k] || k).join('、')) : '配置无变化';
         setBanner(changed + (restart ? '；服务已重启。' : '。'), true);
         argsLoaded = false;
         await refreshStatus(true);
@@ -305,6 +391,46 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     } catch(e){ setBanner('请求失败：' + e.message, false); }
     busy = false;
     $('save-btn').disabled = false;
+    $('adv-save-btn').disabled = false;
+  });
+
+  $('adv-save-btn').addEventListener('click', async () => {
+    if(busy) return;
+    const payload = {
+      advanced: true,
+      hbbs_args: $('hbbs-adv-args').value.trim(),
+      hbbr_args: $('hbbr-adv-args').value.trim(),
+      hbbs_env: $('hbbs-env').value,
+      hbbr_env: $('hbbr-env').value,
+      hbbs_exe: $('hbbs-exe').value.trim(),
+      hbbr_exe: $('hbbr-exe').value.trim(),
+      hbbs_dir: $('hbbs-dir').value.trim(),
+      hbbr_dir: $('hbbr-dir').value.trim(),
+      restart: $('adv-restart').checked
+    };
+    if(!payload.hbbs_args || !payload.hbbr_args){ setBanner('启动参数不能为空。', false); return; }
+    if(!payload.hbbs_exe || !payload.hbbr_exe || !payload.hbbs_dir || !payload.hbbr_dir){ setBanner('程序路径和工作目录不能为空。', false); return; }
+    if(!confirm('高级设置填错可能导致服务无法启动，确定保存吗？')) return;
+    busy = true;
+    $('save-btn').disabled = true;
+    $('adv-save-btn').disabled = true;
+    setBanner(payload.restart ? '正在保存高级设置并重启服务 ...' : '正在保存高级设置 ...', true);
+    try {
+      const r = await api('/api/save', payload);
+      if(r.ok){
+        argsDirty = false; advDirty = false; argsLoaded = false; advLoaded = false;
+        const changed = (r.changed && r.changed.length) ? ('已保存：' + r.changed.map(k => changeNames[k] || k).join('、')) : '配置无变化';
+        const warn = (r.warnings && r.warnings.length) ? (' 注意：' + r.warnings.join(' ')) : '';
+        const msg = changed + (payload.restart ? '；服务已重启。' : '。') + warn;
+        await refreshStatus(true);
+        setBanner(msg, true);
+      } else {
+        setBanner('保存失败：' + (r.error || (r.errors && r.errors.join('; ')) || '未知错误'), false);
+      }
+    } catch(e){ setBanner('请求失败：' + e.message, false); }
+    busy = false;
+    $('save-btn').disabled = false;
+    $('adv-save-btn').disabled = false;
   });
 
   document.querySelectorAll('button[data-copy]').forEach(btn => {
