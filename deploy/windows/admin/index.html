@@ -57,6 +57,16 @@ details.card[open] summary::after{content:"收起"}
 details.card[open] summary{margin-bottom:12px}
 .adv-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
 .adv-col h3{margin:0 0 10px;font-size:14px;font-weight:600}
+.ref-wrap{overflow-x:auto}
+.ref-table{width:100%;border-collapse:collapse;font-size:12px;line-height:1.6}
+.ref-table th,.ref-table td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.ref-table th{color:var(--muted);font-weight:600;white-space:nowrap;background:#fafafa}
+.ref-table td:first-child{white-space:nowrap}
+.ref-table code,.note code{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:11px;background:#f3f4f6;border-radius:3px;padding:0 3px}
+.ref-section h3{margin:16px 0 6px;font-size:13px;font-weight:600}
+.ref-intro{margin:0 0 8px;font-size:13px;line-height:1.7}
+.ref-intro ol{margin:4px 0 0 18px;padding:0}
+.ref-intro li{margin:3px 0}
 textarea.mono{font-family:ui-monospace,SFMono-Regular,Consolas,"Liberation Mono",monospace;font-size:12px;line-height:1.5}
 .copy-row{display:flex;gap:8px;align-items:flex-start}
 .copy-row .val{flex:1;min-width:0;border:1px solid var(--line);border-radius:7px;padding:7px 9px;background:#fafafa;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;line-height:1.5;max-height:120px;overflow:auto}
@@ -142,7 +152,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <button type="button" class="primary" id="save-btn">保存配置</button>
     </div>
     <div class="note">
-      参数会写入服务的启动配置，重启后生效，一般不需要修改。必须保留 <strong>-k _</strong>：让 ID 服务器读取私钥并签发客户端公钥，否则连接会出现端到端加密警告。重启会短暂断开正在进行的连接。需要更多选项（环境变量、程序路径、全部启动参数）可展开下方「高级设置」。
+      参数会写入服务的启动配置，重启后生效，一般不需要修改。普通模式要求保留 <strong>-k _</strong>：确保 hbbs 和 hbbr 都读取同一份密钥对并开启中继密钥校验，避免误配成空密钥。重启会短暂断开正在进行的连接。需要更多选项（环境变量、程序路径、全部启动参数）可展开下方「高级设置」；各选项含义见下方「参数与环境变量说明」。
     </div>
   </div>
 
@@ -197,7 +207,102 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <span class="mono">hbbs</span> 支持 <span class="mono">-r</span> 中继地址、<span class="mono">-k</span> 密钥、<span class="mono">-b</span> 绑定 IP、<span class="mono">-p</span> 端口、<span class="mono">-c</span> 配置文件、<span class="mono">-M</span> UDP 接收缓冲、<span class="mono">--mask</span> / <span class="mono">-R</span> / <span class="mono">-s</span> / <span class="mono">-u</span>；
       <span class="mono">hbbr</span> 支持 <span class="mono">-k</span> 密钥、<span class="mono">-b</span> 绑定 IP、<span class="mono">-p</span> 端口。
       环境变量写入 NSSM 的 AppEnvironmentExtra，每行一条 KEY=VALUE；hbbs 的 <span class="mono">DB_URL</span> 通常必须保留。<br>
-      <strong>注意：</strong>去掉 -k _ 会导致端到端加密签名失效；修改参数、环境变量、程序路径或工作目录后需重启服务才生效；填错会导致服务启动失败。
+      <strong>注意：</strong>启动参数里没有 -k 时，hbbs 默认仍会用 <span class="mono">-</span> 加载/生成工作目录中的同一密钥对；hbbr 默认则是空密钥，会关闭中继密钥校验（任何客户端都可用中继），所以生产环境建议两边都保留 <span class="mono">-k _</span>。修改参数、环境变量、程序路径或工作目录后需重启服务才生效；填错会导致服务启动失败。各选项含义和常见改法见下方「参数与环境变量说明」。
+    </div>
+  </details>
+
+  <details class="card" id="reference-card">
+    <summary>参数与环境变量说明（含义、改了影响什么、怎么调）</summary>
+    <div class="ref-intro">
+      <strong>怎么改：</strong>常见选项改上面的「启动参数」；全部选项、环境变量、程序路径和工作目录在「高级设置」里改。保存时勾选重启对应服务才会生效；改端口/绑定地址后还要同步改防火墙和云安全组。
+      <ol>
+        <li><strong>三种配置方式优先级（高 → 低）：</strong>启动参数 &gt; <span class="mono">-c</span> 配置文件 &gt; 工作目录下的 <span class="mono">.env</span> &gt; 本页「环境变量」。所以同一个选项如果启动参数里已经写了，再去环境变量里改同名项不会生效；要么直接改启动参数，要么把它从启动参数里删掉。</li>
+        <li><strong>例外：</strong><span class="mono">RUST_LOG</span> 必须在环境变量里设置（本页「环境变量」正好写入进程环境），写进 <span class="mono">.env</span> 或 <span class="mono">-c</span> 文件里无效。</li>
+        <li><strong>改错了怎么回滚：</strong>把输入框改回原值，保存并重启即可；如果服务起不来，看下方日志里的报错，按说明改回。当前默认配置：hbbs <span class="mono">-r 47.101.5.51 -k _</span>；hbbr <span class="mono">-k _</span>；hbbs 环境变量 <span class="mono">DB_URL=...\data\db_v2.sqlite3</span>。</li>
+        <li><strong>注意：</strong>Docker 镜像专用变量（<span class="mono">RELAY</span>、<span class="mono">ENCRYPTED_ONLY</span>、<span class="mono">KEY_PUB</span>、<span class="mono">KEY_PRIV</span>）在 Windows 版 hbbs/hbbr 中无效，不要填。</li>
+      </ol>
+    </div>
+
+    <div class="ref-section">
+      <h3>ID 服务器 (hbbs) 启动参数</h3>
+      <div class="ref-wrap"><table class="ref-table"><thead><tr>
+<th>参数</th>
+<th>默认</th>
+<th>含义、怎么调、改了影响什么</th>
+</tr></thead><tbody>
+<tr><td><code>-b, --bind</code> IP</td><td>所有网卡</td><td>指定 hbbs 监听的本地 IP（TCP/UDP/WebSocket 全绑在这个 IP）。只改监听网卡，不改下发给客户端的地址；填成本机没有的 IP 会启动失败。</td></tr>
+<tr><td><code>-p, --port</code> N</td><td>21116</td><td>ID 注册/打洞主端口（TCP+UDP）；同时占用 N-1（TCP，NAT 类型测试/本地控制台）和 N+2（TCP，WebSocket）。改端口要同步放行防火墙/安全组 TCP 的 N-1、N、N+2 和 UDP 的 N，客户端里的服务器端口也要改；端口冲突会启动失败。</td></tr>
+<tr><td><code>-k, --key</code> KEY</td><td>-（_ 等价）</td><td>加载工作目录的 id_ed25519 密钥对（没有就生成）用于签名；也可填客户端应使用的公钥或 base64 私钥。hbbs 默认 - 本来就会加载/生成密钥对，-k _ 只是显式写出；传空值才关闭密钥校验。换成与客户端配置不一致的密钥会导致客户端连不上/密钥不匹配。当前 <span class="mono">-k _</span>。</td></tr>
+<tr><td><code>-r, --relay-servers</code> HOST[,HOST]</td><td>空</td><td>下发给客户端的中继地址，格式 host 或 host:port，多个用逗号分隔。hbbr 与 hbbs 同 IP 且用默认端口 21117 时可留空；中继在不同 IP/域名或非 21117 端口时必须填 地址:端口，否则打洞失败时客户端找不到中继。当前 <span class="mono">47.101.5.51</span>。</td></tr>
+<tr><td><code>-M, --rmem</code> 字节</td><td>0（系统默认）</td><td>UDP 接收缓冲区大小。多连接/高延迟场景调大（例如 52428800）可减少丢包；Linux 上必须先调大系统 rmem_max 才真正生效；填过大可能启动失败或占用过多内存。</td></tr>
+<tr><td><code>-c, --config</code> 文件</td><td>无</td><td>额外 INI 配置文件路径（文件内写 键=值，节可选）。要先把文件放到服务器上。同名项优先级高于 .env 和环境变量，但低于其它启动参数；文件不存在时不会报错，但也不生效。不熟悉建议留空。</td></tr>
+<tr><td><code>-s, --serial</code> 数字</td><td>0</td><td>[已弃用] 兼容旧客户端的配置序列号；新部署不用改，乱填可能影响旧客户端读取配置。</td></tr>
+<tr><td><code>-R, --rendezvous-servers</code> 列表</td><td>空</td><td>[已弃用] 指定其它 rendezvous 服务器；单节点自建保持为空，填错会连到别的 ID 服务器。</td></tr>
+<tr><td><code>-u, --software-url</code> URL</td><td>空</td><td>[已弃用] 客户端新版本下载地址；影响客户端升级链接/版本提示，自建一般留空。</td></tr>
+<tr><td><code>--mask</code> CIDR</td><td>空</td><td>[已弃用] 判断连接是否来自局域网的网段（如 192.168.0.0/16）；影响返回给客户端的直连地址判断，填错可能导致局域网直连异常。一般留空。</td></tr>
+</tbody></table></div>
+    </div>
+    <div class="ref-section">
+      <h3>ID 服务器 (hbbs) 环境变量</h3>
+      <div class="ref-wrap"><table class="ref-table"><thead><tr>
+<th>变量</th>
+<th>默认</th>
+<th>含义、怎么调、改了影响什么</th>
+</tr></thead><tbody>
+<tr><td><code>TEST_HBBS</code></td><td>自动（本机监听地址）</td><td>启动时 UDP 自检目标 host:port；填 <span class="mono">no</span> 跳过启动自检（某些 NAT/代理环境下自检失败导致进程退出的场景）；填成错误地址会导致启动自检失败并退出。</td></tr>
+<tr><td><code>ALWAYS_USE_RELAY</code></td><td><span class="mono">N</span></td><td>设为 <span class="mono">Y</span> 强制所有远控会话走中继（禁用直连/打洞）：中继带宽和延迟压力变大，但能绕过无法打洞的网络。改回 N 或删掉恢复直连。</td></tr>
+<tr><td><code>DB_URL</code></td><td><span class="mono">./db_v2.sqlite3</span></td><td>SQLite 数据库文件路径（相对工作目录）；当前是 <span class="mono">C:\ProgramData\YuankongServer\data\db_v2.sqlite3</span>。改到别的路径等于换了一个空库，原有 ID/设备列表会“消失”（旧库还在原处）；换路径前先停服务把原 db 文件复制过去。必须写 DB_URL，写 DATABASE_URL 无效（那个只在编译时用）。</td></tr>
+<tr><td><code>MAX_DATABASE_CONNECTIONS</code></td><td><span class="mono">1</span></td><td>SQLite 连接池大小。调大可提高并发，但写并发高时更容易出现 database is locked；通常保持 1。</td></tr>
+<tr><td><code>MAX_PUNCH_REQUESTS</code></td><td><span class="mono">100000</span></td><td>内存中保留的打洞请求记录数量（控制台查看用），满了丢最旧的；0 表示不记录。调大更占内存，一般不用改。</td></tr>
+<tr><td><code>MAX_MESSAGE_KB</code></td><td><span class="mono">64</span></td><td>单条 TCP/WebSocket 消息的大小上限（KiB），最大 65536。调大可支持超长 ID 列表的在线查询，但更耗内存；调太小可能让部分客户端查不到在线状态。默认 64 足够。</td></tr>
+<tr><td><code>IP_HEADER</code></td><td>空</td><td>经反向代理的 WebSocket 连接中读取客户端 IP 的请求头；空表示优先 X-Real-IP、否则 X-Forwarded-For；填 <span class="mono">none</span> 直接用连接 IP；填非法头名会启动失败。没有在 21118 端口前放反向代理就留空。</td></tr>
+<tr><td><code>TRUSTED_PROXY_CIDRS</code></td><td><span class="mono">local</span></td><td>允许传 IP_HEADER 的反向代理地址/CIDR，逗号分隔；local 表示回环、内网、链路本地和共享地址段。反代在公网 IP 时必须把它的地址加进来；填非法项会启动失败。</td></tr>
+<tr><td><code>RUST_LOG</code></td><td><span class="mono">info</span></td><td>日志级别：error / warn / info / debug / trace（也可带模块过滤）。debug/trace 日志量大、占磁盘和性能，排查完请改回 info 或删除。只能放在环境变量里，写在 .env 或 -c 配置文件里无效。</td></tr>
+</tbody></table></div>
+    </div>
+    <div class="ref-section">
+      <h3>中继服务器 (hbbr) 启动参数</h3>
+      <div class="ref-wrap"><table class="ref-table"><thead><tr>
+<th>参数</th>
+<th>默认</th>
+<th>含义、怎么调、改了影响什么</th>
+</tr></thead><tbody>
+<tr><td><code>-b, --bind</code> IP</td><td>所有网卡</td><td>指定中继 TCP/WebSocket 监听的本机 IP；填错或非本机 IP 会启动失败；不改变客户端连接地址。</td></tr>
+<tr><td><code>-p, --port</code> N</td><td>21117</td><td>中继主端口（TCP），同时占用 N+2（WebSocket 中继，默认 21119）。改后要把 hbbs 的 <span class="mono">-r</span> 改成 主机:新端口，并放行防火墙/安全组 TCP 的 N 和 N+2，否则客户端无法中继。</td></tr>
+<tr><td><code>-k, --key</code> KEY</td><td>空（不校验）</td><td>中继密钥：空 = 关闭中继密钥校验，任何客户端都能用这个中继；<span class="mono">-</span> / <span class="mono">_</span> = 加载工作目录的 id_ed25519 密钥对（与 hbbs 共用同一工作目录就自动用同一对密钥）；也可填与 hbbs 一致的公钥/私钥。当前 <span class="mono">-k _</span> 开启校验；删掉或留空会关闭校验，暴露公网时不要关。改成与 hbbs 不一致会导致客户端中继被拒。</td></tr>
+</tbody></table></div>
+    </div>
+    <div class="ref-section">
+      <h3>中继服务器 (hbbr) 环境变量</h3>
+      <div class="ref-wrap"><table class="ref-table"><thead><tr>
+<th>变量</th>
+<th>默认</th>
+<th>含义、怎么调、改了影响什么</th>
+</tr></thead><tbody>
+<tr><td><code>PORT</code></td><td>21117</td><td>注意：hbbr 用环境变量 PORT 时实际监听 <span class="mono">PORT+1</span>（历史行为）；改端口建议只在启动参数里用 <span class="mono">-p</span>，不要在环境变量里配 PORT。</td></tr>
+<tr><td><code>SINGLE_BANDWIDTH</code></td><td><span class="mono">128</span> Mb/s</td><td>单条中继连接的正常带宽上限。调大单连接更快，但更容易吃满总带宽；调小可限制单连接。配合下方降级规则使用。</td></tr>
+<tr><td><code>TOTAL_BANDWIDTH</code></td><td><span class="mono">1024</span> Mb/s</td><td>所有中继连接合计的带宽上限。应设为不超过服务器出口带宽；设太小会整体限速影响所有用户，设太大没有实际限制意义。</td></tr>
+<tr><td><code>LIMIT_SPEED</code></td><td><span class="mono">32</span> Mb/s</td><td>被降级的连接、以及 blacklist.txt 中 IP 的带宽上限。调大惩罚轻，调小限速更狠。</td></tr>
+<tr><td><code>DOWNGRADE_THRESHOLD</code></td><td><span class="mono">0.66</span></td><td>比例 0–1：连接平均速率超过 SINGLE_BANDWIDTH×该比例，并且已运行超过 DOWNGRADE_START_CHECK 秒时，会被降速到 LIMIT_SPEED。调低更容易被降级，调高更宽松。</td></tr>
+<tr><td><code>DOWNGRADE_START_CHECK</code></td><td><span class="mono">1800</span> 秒</td><td>连接建立后多久才参与上面的降速检查。调短会更快限制长连接，调大对大文件传输更友好。</td></tr>
+<tr><td><code>IP_HEADER</code></td><td>空</td><td>同 hbbs，用于中继 WebSocket 端口（默认 21119）；没有在它前面放反向代理就留空。</td></tr>
+<tr><td><code>TRUSTED_PROXY_CIDRS</code></td><td><span class="mono">local</span></td><td>同 hbbs，允许传 IP_HEADER 的代理地址/CIDR；反代在公网 IP 时必须加入。</td></tr>
+<tr><td><code>RUST_LOG</code></td><td><span class="mono">info</span></td><td>日志级别：error / warn / info / debug / trace；debug/trace 只在排查时开，平时用 info，避免日志暴涨。</td></tr>
+</tbody></table></div>
+    </div>
+    <div class="ref-section">
+      <h3>常见改法示例</h3>
+      <div class="ref-wrap"><table class="ref-table"><thead><tr>
+<th>要做什么</th>
+<th>怎么改</th>
+</tr></thead><tbody>
+<tr><td>中继换 IP/端口</td><td>hbbs 高级设置启动参数写 <span class="mono">-r 新IP:新端口</span>；hbbr 启动参数写 <span class="mono">-p 新端口</span>（改完两个都要重启）；同时放行安全组 TCP 新端口 和 新端口+2。</td></tr>
+<tr><td>强制全部走中继</td><td>hbbs 环境变量加一行 <span class="mono">ALWAYS_USE_RELAY=Y</span>，保存并重启 hbbs；恢复直连改成 <span class="mono">N</span> 或删掉这行。</td></tr>
+<tr><td>排查连接问题看详细日志</td><td>hbbs 和 hbbr 的环境变量都加 <span class="mono">RUST_LOG=debug</span>，保存重启，看下方日志；排查完改回 <span class="mono">RUST_LOG=info</span>。</td></tr>
+<tr><td>限制中继总带宽/单连接</td><td>hbbr 环境变量加 <span class="mono">TOTAL_BANDWIDTH=100</span>、<span class="mono">SINGLE_BANDWIDTH=50</span>（单位 Mb/s），保存重启 hbbr。</td></tr>
+<tr><td>迁移数据库</td><td>先停 hbbs，把原来的 <span class="mono">db_v2.sqlite3</span> 复制到新位置，把 hbbs 环境变量的 <span class="mono">DB_URL</span> 改成新路径（Windows 路径用双反斜杠或正斜杠均可），再启动 hbbs。</td></tr>
+</tbody></table></div>
+      <div class="note">另外 hbbr 还会从工作目录读取两个文件（不是环境变量）：<span class="mono">blacklist.txt</span> 里的 IP 会被限速，<span class="mono">blocklist.txt</span> 里的 IP 会被拒绝；每行一个 IP，文件需放在当前工作目录 <span class="mono">C:\ProgramData\YuankongServer\data</span>，放好后重启 hbbr 生效。完整官方说明见仓库 <span class="mono">docs/environment-variables.md</span>。</div>
     </div>
   </details>
 

@@ -21,8 +21,9 @@
 
 ## 普通模式与高级模式
 
-- 普通模式：启动参数只允许字母数字和 `.,:/_=@+-` 与空格，最长 300 字符，并强制两边都保留 `-k _`，否则 hbbs 无法签名对端公钥、E2EE 会失效。
-- 高级模式（页面「高级设置」）：面向熟悉 hbbs/hbbr 的用户，启动参数放宽到最长 2000 字符、放开字符集限制，允许使用 hbbs/hbbr 的全部官方启动选项；允许直接编辑 NSSM 环境变量（`AppEnvironmentExtra`，修改需重启生效）、程序路径（`Application`）和工作目录（`AppDirectory`，要求路径实际存在）；允许去掉 `-k _` 但会在响应里返回警告，若 hbbs 环境变量缺少 `DB_URL` 也会警告。
+- 普通模式：启动参数只允许字母数字和 `.,:/_=@+-` 与空格，最长 300 字符，并强制两边都保留 `-k _`，确保 hbbs 和 hbbr 读取同一份密钥对并开启中继密钥校验（防止误配成空密钥）。
+- 高级模式（页面「高级设置」）：面向熟悉 hbbs/hbbr 的用户，启动参数放宽到最长 2000 字符、放开字符集限制，允许使用 hbbs/hbbr 的全部官方启动选项；允许直接编辑 NSSM 环境变量（`AppEnvironmentExtra`，修改需重启生效）、程序路径（`Application`）和工作目录（`AppDirectory`，要求路径实际存在）；允许去掉 `-k _` 但会在响应里返回警告（hbbs 默认仍按 `-` 加载密钥对，hbbr 默认空密钥会关闭校验），若 hbbs 环境变量缺少 `DB_URL` 也会警告。
+- 参数说明：页面底部「参数与环境变量说明」逐项列出 hbbs/hbbr 的启动参数和环境变量的默认值、含义、改了影响什么、怎么调；内容依据仓库 `docs/environment-variables.md`，并补充配置优先级（启动参数 > `-c` 配置文件 > `.env` > 环境变量，`RUST_LOG` 必须放环境变量）与常见改法示例。
 - 后台写入的是 NSSM 服务注册表 `HKLM:\SYSTEM\CurrentControlSet\Services\<服务名>\Parameters` 下的 `AppParameters` / `AppEnvironmentExtra` / `Application` / `AppDirectory`，无需重新注册服务；修改后重启对应服务生效。
 - 完整启动选项可运行 `hbbs.exe --help` / `hbbr.exe --help` 查看（当前 1.1.17 版本 hbbs 有 `-b/-c/-k/--mask/-p/-r/-R/-M/-s/-u`，hbbr 有 `-b/-k/-p`）。
 

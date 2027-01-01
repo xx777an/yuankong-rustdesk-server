@@ -204,7 +204,7 @@ function Test-Args([string]$s, [switch]$Advanced) {
     }
     if ($s.Length -gt 300) { return '太长（最多 300 个字符）' }
     if ($s -notmatch '^[A-Za-z0-9 .,:/_=@+-]+$') { return '含不支持的字符（只允许字母、数字、空格和 . , : / _ = @ + -）' }
-    if ($s -notmatch '(^|\s)-k\s+_(\s|$)') { return '必须保留 -k _（用于签发客户端公钥，去掉会导致端到端加密警告）' }
+    if ($s -notmatch '(^|\s)-k\s+_(\s|$)') { return '普通模式必须保留 -k _（保证 hbbs 与 hbbr 共用工作目录密钥对并开启校验）；高级模式可去掉' }
     return ''
 }
 
@@ -406,10 +406,10 @@ try {
                             $curDir = Get-AppDirectory $Script:Services[$k].Service
                             if ($curDir -ne $newDir) { Set-AppDirectory $Script:Services[$k].Service $newDir; $changed += ($k + '_dir') }
                         }
-                        if ($hbbsArgs -notmatch '(^|\s)-k\s+_(\s|$)') { $warnings += 'ID 服务器 (hbbs) 启动参数没有 -k _，端到端加密签名校验会失效。' }
-                        if ($hbbrArgs -notmatch '(^|\s)-k\s+_(\s|$)') { $warnings += '中继服务器 (hbbr) 启动参数没有 -k _，中继转发可能无法通过客户端校验。' }
+                        if ($hbbsArgs -notmatch '(^|\s)-k\s+_(\s|$)') { $warnings += 'ID 服务器 (hbbs) 启动参数没有 -k _：hbbs 默认仍会按 - 加载/生成工作目录的密钥对；若改用固定密钥或工作目录缺少密钥文件，客户端会连不上。' }
+                        if ($hbbrArgs -notmatch '(^|\s)-k\s+_(\s|$)') { $warnings += '中继服务器 (hbbr) 启动参数没有 -k _：hbbr 默认空密钥，会关闭中继密钥校验（任何客户端都可使用中继）；生产环境建议保留 -k _。' }
                         $curHbbsEnv = Get-AppEnvironmentExtra $Script:Services.hbbs.Service
-                        if ($curHbbsEnv -notmatch '(?m)^DB_URL=') { $warnings += 'ID 服务器 (hbbs) 环境变量中没有 DB_URL，重启后数据库位置可能变化。' }
+                        if ($curHbbsEnv -notmatch '(?m)^DB_URL=') { $warnings += 'ID 服务器 (hbbs) 环境变量中没有 DB_URL：将使用工作目录下的 db_v2.sqlite3；若更换工作目录会指向不同数据库。' }
                     }
                     $restart = $false
                     if ($body.PSObject.Properties.Name -contains 'restart') { $restart = [bool]$body.restart }
