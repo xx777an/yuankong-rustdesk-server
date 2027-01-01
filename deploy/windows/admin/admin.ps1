@@ -1,4 +1,4 @@
-# Yuankong Server - lightweight local admin API (HttpListener, localhost only).
+﻿# Yuankong Server - lightweight local admin API (HttpListener, localhost only).
 # Runs behind Caddy HTTPS basic auth; manages hbbs/hbbr NSSM services.
 $ErrorActionPreference = 'Stop'
 $Script:Root = if ($PSScriptRoot) { $PSScriptRoot } else { Split-Path -Parent $MyInvocation.MyCommand.Path }
@@ -140,10 +140,10 @@ function Get-Overview {
 }
 
 function Test-Args([string]$s) {
-    if ([string]::IsNullOrWhiteSpace($s)) { return 'arguments cannot be empty' }
-    if ($s.Length -gt 300) { return 'arguments too long (max 300 chars)' }
-    if ($s -notmatch '^[A-Za-z0-9 .,:/_=@+-]+$') { return 'invalid characters; allowed: letters digits space . , : / _ = @ + -' }
-    if ($s -notmatch '(^|\s)-k\s+_(\s|$)') { return 'must keep -k _ so hbbs signs peer keys and E2EE stays valid' }
+    if ([string]::IsNullOrWhiteSpace($s)) { return '不能为空' }
+    if ($s.Length -gt 300) { return '太长（最多 300 个字符）' }
+    if ($s -notmatch '^[A-Za-z0-9 .,:/_=@+-]+$') { return '含不支持的字符（只允许字母、数字、空格和 . , : / _ = @ + -）' }
+    if ($s -notmatch '(^|\s)-k\s+_(\s|$)') { return '必须保留 -k _（用于签发客户端公钥，去掉会导致端到端加密警告）' }
     return ''
 }
 
@@ -189,7 +189,8 @@ function Invoke-ServiceAction([string]$key, [string]$action) {
             }
             default { return @{ ok = $false; error = 'unknown action' } }
         }
-        if (-not $ok) { return @{ ok = $false; error = ("service {0} did not reach {1} in time" -f $svcName, $action) } }
+        $label = if ($key -eq 'hbbs') { 'ID 服务器' } else { '中继服务器' }
+        if (-not $ok) { return @{ ok = $false; error = ("{0}未在限定时间内完成操作（{1}）" -f $label, $action) } }
         return @{ ok = $true }
     } catch {
         return @{ ok = $false; error = $_.Exception.Message }
@@ -256,9 +257,9 @@ try {
                 $hbbrArgs = [string]$body.hbbr_args
                 $errors = @()
                 $e1 = Test-Args $hbbsArgs
-                if ($e1) { $errors += ("hbbs: " + $e1) }
+                if ($e1) { $errors += ("ID 服务器：" + $e1) }
                 $e2 = Test-Args $hbbrArgs
-                if ($e2) { $errors += ("hbbr: " + $e2) }
+                if ($e2) { $errors += ("中继服务器：" + $e2) }
                 if ($errors.Count -gt 0) {
                     Send-Json $ctx 400 @{ ok = $false; errors = $errors; error = ($errors -join '; ') }
                 } else {

@@ -2,6 +2,7 @@
 
 轻量本机管理页，用来查看/修改 `hbbs`、`hbbr` 的 NSSM 启动参数、查看状态与日志、启动/停止/重启服务。
 不依赖 Node/Python/数据库，只用 Windows 自带的 PowerShell `HttpListener`。
+页面统一用「ID 服务器」指 `hbbs`、「中继服务器」指 `hbbr`，避免新用户面对 hbbs/hbbr 缩写摸不着头脑；API 字段名仍沿用 `hbbs`/`hbbr`，内部服务名不变。
 
 ## 组成
 

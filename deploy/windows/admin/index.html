@@ -65,7 +65,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
 <header>
   <div>
     <h1>远控服务端管理台</h1>
-    <div class="sub">47.101.5.51 · RustDesk 兼容服务 · hbbs / hbbr</div>
+    <div class="sub">47.101.5.51 · 远控服务端 · ID 服务器 / 中继服务器</div>
   </div>
   <div class="right">
     <span id="updated">—</span>
@@ -79,8 +79,8 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     <div class="card" id="card-hbbs">
       <div class="card-head">
         <div>
-          <div class="svc-name">hbbs <span class="muted">ID / 信令</span></div>
-          <div class="svc-sub">Windows 服务 YuankongHBBS</div>
+          <div class="svc-name">ID 服务器</div>
+          <div class="svc-sub">负责设备 ID 注册、在线状态与连接配对</div>
         </div>
         <span class="state other" id="hbbs-state">读取中</span>
       </div>
@@ -100,8 +100,8 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     <div class="card" id="card-hbbr">
       <div class="card-head">
         <div>
-          <div class="svc-name">hbbr <span class="muted">中继</span></div>
-          <div class="svc-sub">Windows 服务 YuankongHBBR</div>
+          <div class="svc-name">中继服务器</div>
+          <div class="svc-sub">直连失败时转发远程画面、键鼠与文件数据</div>
         </div>
         <span class="state other" id="hbbr-state">读取中</span>
       </div>
@@ -122,11 +122,11 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
   <div class="card">
     <h2 class="card-title">启动参数</h2>
     <div class="field">
-      <label for="hbbs-args">hbbs 参数</label>
+      <label for="hbbs-args">ID 服务器参数</label>
       <input type="text" id="hbbs-args" class="mono" spellcheck="false" autocomplete="off" placeholder="-r 47.101.5.51 -k _">
     </div>
     <div class="field">
-      <label for="hbbr-args">hbbr 参数</label>
+      <label for="hbbr-args">中继服务器参数</label>
       <input type="text" id="hbbr-args" class="mono" spellcheck="false" autocomplete="off" placeholder="-k _">
     </div>
     <div class="form-foot">
@@ -134,7 +134,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <button type="button" class="primary" id="save-btn">保存配置</button>
     </div>
     <div class="note">
-      参数直接写入 NSSM 服务的 <span class="mono">AppParameters</span>，重启后生效。必须保留 <strong>-k _</strong>：让 hbbs 从数据目录读取私钥签发客户端公钥；否则连接会出现端到端加密警告。重启会短暂断开正在进行的连接。
+      参数会写入服务的启动配置，重启后生效，一般不需要修改。必须保留 <strong>-k _</strong>：让 ID 服务器读取私钥并签发客户端公钥，否则连接会出现端到端加密警告。重启会短暂断开正在进行的连接。
     </div>
   </div>
 
@@ -152,7 +152,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <label>邀请码（客户端「导入配置」可直接粘贴）</label>
       <div class="copy-row"><div class="val" id="invite-val" style="max-height:150px">—</div><button type="button" data-copy="invite">复制</button></div>
     </div>
-    <div class="note">修改 hbbs 的 <span class="mono">-r</span> 地址后，服务器地址与邀请码会随参数更新。</div>
+    <div class="note">修改 ID 服务器的 <span class="mono">-r</span> 地址后，服务器地址与邀请码会随参数更新。</div>
   </div>
 
   <div class="card">
@@ -161,8 +161,8 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <label class="check"><input type="checkbox" id="auto-refresh" checked>每 8 秒自动刷新</label>
     </h2>
     <div class="logs">
-      <div class="log-col"><h3>hbbs</h3><pre class="log" id="log-hbbs">—</pre></div>
-      <div class="log-col"><h3>hbbr</h3><pre class="log" id="log-hbbr">—</pre></div>
+      <div class="log-col"><h3>ID 服务器日志</h3><pre class="log" id="log-hbbs">—</pre></div>
+      <div class="log-col"><h3>中继服务器日志</h3><pre class="log" id="log-hbbr">—</pre></div>
     </div>
   </div>
 </main>
@@ -172,6 +172,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
 (function(){
   const $ = id => document.getElementById(id);
   const actionLabel = {start:'启动', stop:'停止', restart:'重启'};
+  const svcNames = {hbbs:'ID 服务器', hbbr:'中继服务器'};
   let state = null;
   let argsLoaded = false;
   let argsDirty = false;
@@ -265,14 +266,14 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
     btn.addEventListener('click', async () => {
       const svc = btn.dataset.svc, action = btn.dataset.action;
       if(busy) return;
-      if(action !== 'start' && !confirm('确定要' + actionLabel[action] + ' ' + svc + ' 吗？')) return;
+      if(action !== 'start' && !confirm('确定要' + actionLabel[action] + svcNames[svc] + ' 吗？')) return;
       busy = true;
       btn.disabled = true;
-      setBanner('正在' + actionLabel[action] + ' ' + svc + ' ...', true);
+      setBanner('正在' + actionLabel[action] + svcNames[svc] + ' ...', true);
       try {
         const r = await api('/api/service', {service: svc, action: action});
-        if(r.ok){ setBanner(svc + ' 已' + actionLabel[action] + '。', true); }
-        else { setBanner(svc + ' ' + actionLabel[action] + '失败：' + (r.error || '未知错误'), false); }
+        if(r.ok){ setBanner(svcNames[svc] + '已' + actionLabel[action] + '。', true); }
+        else { setBanner(svcNames[svc] + actionLabel[action] + '失败：' + (r.error || '未知错误'), false); }
       } catch(e){ setBanner('请求失败：' + e.message, false); }
       busy = false;
       btn.disabled = false;
@@ -293,7 +294,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       const r = await api('/api/save', {hbbs_args: hbbs, hbbr_args: hbbr, restart: restart});
       if(r.ok){
         argsDirty = false;
-        const changed = (r.changed && r.changed.length) ? ('已保存：' + r.changed.join('、')) : '配置无变化';
+        const changed = (r.changed && r.changed.length) ? ('已保存：' + r.changed.map(k => svcNames[k] || k).join('、') + ' 参数') : '配置无变化';
         setBanner(changed + (restart ? '；服务已重启。' : '。'), true);
         argsLoaded = false;
         await refreshStatus(true);
