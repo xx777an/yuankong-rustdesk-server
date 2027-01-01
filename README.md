@@ -15,6 +15,7 @@
 ## 使用
 
 - Windows：`deploy/windows/install.ps1 -ServerAddress <公网IP或域名>`（管理工具部署到安装目录 `tools/`）
+- Windows 可选 Web 管理台（仅本机 127.0.0.1:8099 + Caddy HTTPS/Basic Auth）：见 `deploy/windows/admin/README.md`
 - Linux：`sudo ./deploy/linux/install.sh --address <公网IP或域名>`
 - 部署完成后终端输出源码获取链接；详见 `deploy/SOURCE-OFFER.txt` 与客户端仓库的 `docs/DEPLOY.md`。
 

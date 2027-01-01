@@ -1,0 +1,47 @@
+# Optional HTTPS front-end for the local Yuankong admin API (127.0.0.1:8099).
+# Usage:
+#   1. caddy hash-password --plaintext '<admin-password>' --algorithm bcrypt
+#   2. replace <BCRYPT_HASH> below with the output (keep the $ signs)
+#   3. keep the admin API bound to 127.0.0.1 only, then start Caddy as a service
+#
+# Notes:
+# - Uses a Let's Encrypt IP certificate (shortlived profile, HTTP-01 challenge),
+#   so the public IP:9443 URL is trusted by browsers even when a domain is not
+#   ICP-filed on a mainland China cloud. Port 80 must be reachable from the
+#   internet for the HTTP-01 challenge and for automatic renewal.
+# - default_sni is required because browsers send no SNI when opening an IP URL.
+# - If you serve a real ICP-filed domain instead, change the site address to
+#   `https://<domain>:9443` and remove the `tls { ... }` block (and default_sni).
+
+{
+    admin off
+    default_sni <PUBLIC_IP>
+    storage file_system {
+        root C:/yk/caddy/data
+    }
+}
+
+https://<PUBLIC_IP>:9443 {
+    encode zstd gzip
+    tls {
+        issuer acme {
+            profile shortlived
+            disable_tlsalpn_challenge
+        }
+    }
+    basic_auth {
+        admin <BCRYPT_HASH>
+    }
+    reverse_proxy 127.0.0.1:8099
+    header {
+        X-Robots-Tag "noindex, nofollow"
+        -Server
+    }
+    log {
+        output file C:/yk/caddy/access.log {
+            roll_size 5MiB
+            roll_keep 5
+        }
+        format console
+    }
+}
