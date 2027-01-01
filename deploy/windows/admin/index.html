@@ -212,7 +212,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
   </details>
 
   <details class="card" id="reference-card">
-    <summary>参数与环境变量说明（含义、改了影响什么、怎么调）</summary>
+    <summary>参数与环境变量说明</summary>
     <div class="ref-intro">
       <strong>怎么改：</strong>常见选项改上面的「启动参数」；全部选项、环境变量、程序路径和工作目录在「高级设置」里改。保存时勾选重启对应服务才会生效；改端口/绑定地址后还要同步改防火墙和云安全组。
       <ol>
@@ -228,7 +228,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <div class="ref-wrap"><table class="ref-table"><thead><tr>
 <th>参数</th>
 <th>默认</th>
-<th>含义、怎么调、改了影响什么</th>
+<th>说明</th>
 </tr></thead><tbody>
 <tr><td><code>-b, --bind</code> IP</td><td>所有网卡</td><td>指定 hbbs 监听的本地 IP（TCP/UDP/WebSocket 全绑在这个 IP）。只改监听网卡，不改下发给客户端的地址；填成本机没有的 IP 会启动失败。</td></tr>
 <tr><td><code>-p, --port</code> N</td><td>21116</td><td>ID 注册/打洞主端口（TCP+UDP）；同时占用 N-1（TCP，NAT 类型测试/本地控制台）和 N+2（TCP，WebSocket）。改端口要同步放行防火墙/安全组 TCP 的 N-1、N、N+2 和 UDP 的 N，客户端里的服务器端口也要改；端口冲突会启动失败。</td></tr>
@@ -247,7 +247,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <div class="ref-wrap"><table class="ref-table"><thead><tr>
 <th>变量</th>
 <th>默认</th>
-<th>含义、怎么调、改了影响什么</th>
+<th>说明</th>
 </tr></thead><tbody>
 <tr><td><code>TEST_HBBS</code></td><td>自动（本机监听地址）</td><td>启动时 UDP 自检目标 host:port；填 <span class="mono">no</span> 跳过启动自检（某些 NAT/代理环境下自检失败导致进程退出的场景）；填成错误地址会导致启动自检失败并退出。</td></tr>
 <tr><td><code>ALWAYS_USE_RELAY</code></td><td><span class="mono">N</span></td><td>设为 <span class="mono">Y</span> 强制所有远控会话走中继（禁用直连/打洞）：中继带宽和延迟压力变大，但能绕过无法打洞的网络。改回 N 或删掉恢复直连。</td></tr>
@@ -265,7 +265,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <div class="ref-wrap"><table class="ref-table"><thead><tr>
 <th>参数</th>
 <th>默认</th>
-<th>含义、怎么调、改了影响什么</th>
+<th>说明</th>
 </tr></thead><tbody>
 <tr><td><code>-b, --bind</code> IP</td><td>所有网卡</td><td>指定中继 TCP/WebSocket 监听的本机 IP；填错或非本机 IP 会启动失败；不改变客户端连接地址。</td></tr>
 <tr><td><code>-p, --port</code> N</td><td>21117</td><td>中继主端口（TCP），同时占用 N+2（WebSocket 中继，默认 21119）。改后要把 hbbs 的 <span class="mono">-r</span> 改成 主机:新端口，并放行防火墙/安全组 TCP 的 N 和 N+2，否则客户端无法中继。</td></tr>
@@ -277,7 +277,7 @@ footer{max-width:1080px;margin:0 auto;padding:0 16px 28px;color:var(--muted);fon
       <div class="ref-wrap"><table class="ref-table"><thead><tr>
 <th>变量</th>
 <th>默认</th>
-<th>含义、怎么调、改了影响什么</th>
+<th>说明</th>
 </tr></thead><tbody>
 <tr><td><code>PORT</code></td><td>21117</td><td>注意：hbbr 用环境变量 PORT 时实际监听 <span class="mono">PORT+1</span>（历史行为）；改端口建议只在启动参数里用 <span class="mono">-p</span>，不要在环境变量里配 PORT。</td></tr>
 <tr><td><code>SINGLE_BANDWIDTH</code></td><td><span class="mono">128</span> Mb/s</td><td>单条中继连接的正常带宽上限。调大单连接更快，但更容易吃满总带宽；调小可限制单连接。配合下方降级规则使用。</td></tr>
