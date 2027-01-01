@@ -190,8 +190,11 @@ function Install-Service([string]$name, [string]$exe, [string[]]$svcArgs, [strin
     if ($depends) { & $nssm set $name DependOnService $depends | Out-Null }
 }
 
-Install-Service $SvcHbbr $hbbrDst @("-k", $key) $null
-Install-Service $SvcHbbs $hbbsDst @("-r", $ServerAddress, "-k", $key) $SvcHbbr @("DB_URL=$(Join-Path $DataDir 'db_v2.sqlite3')")
+# Use -k _ (not the public key itself): "_" loads id_ed25519 from AppDirectory so hbbs/hbbr
+# hold the private key and hbbs can sign peers' keys. Passing the public key leaves sk unset,
+# which makes hbbs return an unsigned pk and clients show the "cannot verify E2E" warning.
+Install-Service $SvcHbbr $hbbrDst @("-k", "_") $null
+Install-Service $SvcHbbs $hbbsDst @("-r", $ServerAddress, "-k", "_") $SvcHbbr @("DB_URL=$(Join-Path $DataDir 'db_v2.sqlite3')")
 
 if (-not $SkipFirewall) {
     $ruleName = "Yuankong Server (hbbs/hbbr)"
